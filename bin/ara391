@@ -1,0 +1,52 @@
+#!/bin/sh
+# ARA 391 — Teoria atuarial em Ballerina.
+# Localiza o Ballerina ($BAL_BIN, ~/ballerina-ara391/bin/bal,
+# ./ballerina/bin/bal ou "bal" do PATH) e o JDK 17 ($JAVA_HOME,
+# ~/jdk-17 ou o java do PATH). Compila src/ara391.bal para
+# build/ara391.jar na primeira execução (ou quando a fonte muda)
+# e depois roda o jar direto, sem recompilar a cada comando.
+set -eu
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+
+if [ -n "${BAL_BIN:-}" ]; then
+    BAL=$BAL_BIN
+elif [ -n "${HOME:-}" ] && [ -x "$HOME/ballerina-ara391/bin/bal" ]; then
+    BAL=$HOME/ballerina-ara391/bin/bal
+elif [ -x /home/hatch/ballerina-ara391/bin/bal ]; then
+    BAL=/home/hatch/ballerina-ara391/bin/bal
+elif [ -x "$DIR/ballerina/bin/bal" ]; then
+    BAL=$DIR/ballerina/bin/bal
+else
+    BAL=bal
+fi
+
+if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+    :
+elif [ -n "${HOME:-}" ] && [ -x "$HOME/jdk-17/bin/java" ]; then
+    JAVA_HOME=$HOME/jdk-17
+elif [ -x /home/hatch/jdk-17/bin/java ]; then
+    JAVA_HOME=/home/hatch/jdk-17
+elif command -v java >/dev/null 2>&1; then
+    JAVA_BIN=$(command -v java)
+    JAVA_HOME=$(dirname "$(dirname "$JAVA_BIN")")
+else
+    echo "JDK 17 não encontrado (defina JAVA_HOME)" >&2
+    exit 1
+fi
+export JAVA_HOME
+PATH="$JAVA_HOME/bin:${PATH:-/usr/bin:/bin}"
+export PATH
+
+# Temporários da JVM dentro de build/ (o /tmp pode estar cheio).
+mkdir -p "$DIR/build/tmp"
+TMPDIR="$DIR/build/tmp"
+export TMPDIR
+
+JAR="$DIR/build/ara391.jar"
+SRC="$DIR/src/ara391.bal"
+if [ ! -f "$JAR" ] || [ "$SRC" -nt "$JAR" ]; then
+    echo "Compilando o núcleo Ballerina (só na primeira vez)..." >&2
+    "$BAL" build -o "$JAR" "$SRC" >&2
+fi
+exec "$JAVA_HOME/bin/java" -Djava.io.tmpdir="$DIR/build/tmp" \
+    -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -jar "$JAR" -- "$@"
